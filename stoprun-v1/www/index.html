@@ -3,53 +3,104 @@
 <title>Stoprun</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-:root{--bg:#eef1f4;--card:#fff;--ink:#14212b;--blue:#0b4f8a;--sign:#ffcc00;color-scheme:light}
-body{margin:0;font:16px system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-header{background:var(--sign);padding:12px 16px;font-weight:800;font-size:22px}
-section{padding:12px 16px}
-input,textarea,select,button,.file{box-sizing:border-box;width:100%;font:inherit;padding:12px;margin:4px 0;border:1px solid #9aa8b4;border-radius:6px;background:var(--card);color:var(--ink)}
-button,.file{display:block;background:var(--blue);color:#fff;border:0;font-weight:700;text-align:center}
+:root{--bg:#0b0d14;--card:#141824;--field:#1b2030;--line:#272d40;--ink:#eef1f8;--dim:#8e97ad;--c:#4fd8eb;--m:#8b6cf6;color-scheme:dark}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{font:15px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{height:calc(env(safe-area-inset-top) + 58px);padding:env(safe-area-inset-top) 16px 0;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);font-size:19px;font-weight:700}
+header span::before{content:"";display:inline-block;width:10px;height:10px;margin-right:9px;border-radius:3px;background:linear-gradient(135deg,var(--c),var(--m))}
+header button{width:auto;margin:0;padding:6px 12px;font-size:13px;border-radius:99px;color:var(--dim)}
+.card{margin:12px;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:16px}
+h2{margin:0 0 10px;font-size:16px}
+input,textarea,select,button,.file{width:100%;font:inherit;padding:12px 14px;margin:4px 0;border-radius:10px;border:1px solid var(--line);background:var(--field);color:var(--ink)}
+input:focus,textarea:focus{outline:2px solid var(--m);border-color:transparent}
+button,.file{display:block;font-weight:600;text-align:center}
+button:active,.file:active{filter:brightness(1.3)}
+.go{border:0;padding:14px;background:linear-gradient(100deg,#2f6fe4,#7c4ddb)}
+.quiet{background:none;border:0;color:var(--dim)}
 .file input{display:none}
-.row{padding:8px;margin:4px 0;border-radius:6px;background:var(--card);border-left:8px solid #999;overflow-wrap:anywhere}
-.green{border-color:#17803d}.orange{border-color:#e07800}.red{border-color:#c62828}.purple{border-color:#7b3fb5}
-mark{border-radius:3px}.green mark{background:#bfe8c9}.orange mark{background:#ffdba8}.red mark{background:#ffc4c4}.purple mark{background:#e3cdf5}
-small{display:block;opacity:.75}
-#map{height:55vh}
-.pin{background:var(--blue);color:#fff;border:2px solid #fff;border-radius:50%;text-align:center;font:700 12px/22px system-ui}
-.done{background:#777}.row.done{background:#ddd;text-decoration:line-through}
+.two{display:flex;gap:8px}.two>*{flex:1}
+p{margin:6px 0}#status{color:var(--c)}
+.row{padding:10px 12px;margin:6px 0;border-radius:10px;background:var(--field);border-left:4px solid var(--line);overflow-wrap:anywhere}
+.green{border-color:#35d07f}.orange{border-color:#f5a524}.red{border-color:#f0506e}.purple{border-color:var(--m)}
+mark{color:var(--ink);background:none;border-bottom:2px solid}.green mark{border-color:#35d07f}.orange mark{border-color:#f5a524}.red mark{border-color:#f0506e}.purple mark{border-color:var(--m)}
+small{display:block;color:var(--dim)}
+body.drive #setup{display:none}#drive{display:none}
+body.drive #drive{display:flex;flex-direction:column;height:100%}body.drive header{display:none}
+#map{flex:1;min-height:0;background:var(--bg)}
+#mapwrap{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
+#tools{position:absolute;right:12px;bottom:28px;z-index:1000;display:grid;gap:8px}
+#close{position:absolute;left:12px;top:calc(env(safe-area-inset-top) + 10px);z-index:1000}
+#tools button,#close{width:42px;height:42px;margin:0;padding:0;border-radius:50%;background:#141824ee;font-size:20px}
+#panel{position:relative;z-index:1000;margin-top:-18px;border-radius:20px 20px 0 0;background:#12151f;padding:8px 14px calc(env(safe-area-inset-bottom) + 6px)}
+#panel::before{content:"";display:block;width:38px;height:4px;border-radius:9px;background:#4a5168;margin:0 auto 10px}
+#stats{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;font-weight:700;border-bottom:1px solid var(--line);padding-bottom:8px}
+#stops{height:24vh;overflow:auto}
+.stop{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.stop b{flex:none;width:26px;height:26px;border-radius:6px;background:#2f6fe4;display:grid;place-items:center;font-size:12px}
+.stop.done{opacity:.4;text-decoration:line-through}
+#bar{display:flex}#bar button{background:none;border:0;color:#4b9bff;font-size:12px;padding:6px}
+#bar i{display:block;font-style:normal;font-size:22px}
+.pin{background:#fff;color:#1d4ed8;border:2px solid #2563eb;border-radius:7px;text-align:center;font:800 12px/22px system-ui;box-shadow:0 2px 6px #0006}
+.pin.done{color:#777;border-color:#999}
+#modal{position:fixed;inset:0;z-index:2000;background:#05060acc;display:flex;align-items:flex-end}
+#modal[hidden]{display:none}#box{width:100%;background:var(--card);border-radius:20px 20px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 14px)}
 </style></head><body>
-<header>Stoprun</header>
-<section id="add">
+<header><span>Stoprun</span><button id="nav">⚙ Settings</button></header>
+<div id="setup">
+<section class="card">
+<h2>Add stops</h2>
 <select aria-label="Country"><option>Netherlands</option></select>
-<label class="file">Take a photo<input type="file" accept="image/*" capture="environment" class="pick"></label>
-<label class="file">Choose photos, PDF or TXT<input type="file" accept="image/*,.pdf,.txt" multiple class="pick"></label>
-<textarea id="text" rows="6" placeholder="Type or paste addresses"></textarea>
-<button id="addText">Add this text</button>
+<div class="two"><label class="file">Take photo<input type="file" accept="image/*" capture="environment" class="pick"></label>
+<label class="file">Import files<input type="file" accept="image/*,.pdf,.txt" multiple class="pick"></label></div>
+<textarea id="text" rows="4" placeholder="Type or paste addresses"></textarea>
+<button id="addText">Add addresses</button>
 <p id="status" role="status"></p>
+<div id="list"></div>
 </section>
-<section id="check"><div id="list"></div></section>
-<section>
-<input id="start" placeholder="Start address (empty = my location)">
-<input id="end" placeholder="End address (empty = back to start)">
-<button id="plan">Plan route</button>
+<section class="card">
+<h2>Route</h2>
+<input id="start" placeholder="Start: my location">
+<input id="end" placeholder="End: back to start">
+<button id="plan" class="go">Plan route</button>
+<button id="back">Back to map</button>
 </section>
+<button id="reset" hidden></button>
+</div>
+<div id="drive">
+<div id="mapwrap">
 <div id="map"></div>
-<section>
-<button id="send">Send next 10 to Google Maps</button>
-<button id="complete">Mark these 10 completed</button>
+<button id="close" aria-label="Add stops">☰</button>
+<div id="tools"><button id="fit" aria-label="Show whole route">⤢</button><button id="me" aria-label="My location">◎</button><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
+</div>
+<div id="panel">
+<div id="stats"></div>
 <div id="stops"></div>
-<button id="reset">Clear everything</button>
-</section>
+<button id="send" class="go"></button>
+<div id="bar"><button id="edit"><i>＋</i>Stops</button><button id="complete"></button><button id="nav2"><i>⚙</i>Settings</button></div>
+</div>
+</div>
+<div id="modal" hidden><div id="box"></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script>
 const $=id=>document.getElementById(id), API='https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?';
-let S={items:[],route:[]};
+let S={items:[],route:[],done:[]};
 try{S=JSON.parse(localStorage.getItem('stoprun'))||S}catch(e){}
+S.done=S.done||[];
 const save=()=>{try{localStorage.setItem('stoprun',JSON.stringify(S))}catch(e){}};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const norm=s=>(s||'').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');
+const APPS={google:'Google Maps',waze:'Waze',other:'Flitsmeister or another app'};
+function ask(msg,{input,buttons=[['OK',true]]}={}){return new Promise(ok=>{
+  $('box').innerHTML=`<p>${esc(msg)}</p>`+(input!==undefined?'<input id="val">':'');
+  if(input!==undefined)$('val').value=input;
+  for(const[t,v]of buttons){const b=document.createElement('button');b.textContent=t;b.onclick=()=>{$('modal').hidden=true;ok(input!==undefined&&v?$('val').value:v)};$('box').append(b)}
+  $('modal').hidden=false;
+})}
+const yesNo={buttons:[['Yes',true],['Cancel',false]]};
+async function chooseApp(){S.app=await ask('Which app do you want to drive with?',{buttons:Object.entries(APPS).map(([k,v])=>[v,k])});save();render()}
+function view(drive){document.body.classList.toggle('drive',drive);if(drive)setTimeout(()=>map.invalidateSize(),50)}
 const say=t=>$('status').textContent=t;
 function lev(a,b){let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]!==b[j-1]));p=c}return p[b.length]}
 
@@ -120,26 +171,31 @@ document.querySelectorAll('.pick').forEach(el=>el.onchange=async()=>{
 $('addText').onclick=async()=>{const t=$('text').value;$('text').value='';await addText(t)};
 function render(){
   $('list').innerHTML=S.items.map((x,i)=>`<div class="row ${x.c}" data-i="${i}">${esc(x.raw).replace(esc(x.hit),'<mark>$&</mark>')}<small>${esc(x.label||(x.c==='purple'?'Ordinary text, left out':'No match, tap to fix'))}</small></div>`).join('');
-  const done=S.route.filter(s=>s.done).length;
-  $('stops').innerHTML=(S.route.length?`<p>${done} of ${S.route.length} completed</p>`:'')+S.route.map((s,i)=>`<div class="row ${s.done?'done':''}">${i+1}. ${esc(s.label)}</div>`).join('');
+  const left=next().length, name=S.app==='other'?'navigation app':APPS[S.app||'google'];
+  $('send').textContent=!S.route.length?'Add stops':!left?'All stops completed':S.app&&S.app!=='google'?`Drive to next stop in ${name}`:`Send ${left} stop${left>1?'s':''} to ${name}`;
+  $('complete').innerHTML=`<i>✓</i>${left>1?`Complete ${left}`:'Complete'}`;
+  const t=S.sec?Math.round(S.sec/60):0;
+  $('stats').innerHTML=[[S.km?(S.km/1000).toFixed(1)+' km':'–','distance'],[t?(t>59?Math.floor(t/60)+'h ':'')+t%60+'m':'–','drive time'],[S.done.length,'done'],[S.route.filter(s=>!s.done).length,'to go']].map(([v,k])=>`<div>${v}<small>${k}</small></div>`).join('');
+  $('stops').innerHTML=S.route.map((s,i)=>`<div class="stop ${s.done?'done':''}"><b>${i+1}</b><span>${esc(s.label)}</span></div>`).join('');
+  
 }
 $('list').onclick=async e=>{
   const el=e.target.closest('[data-i]'); if(!el)return;
-  const i=+el.dataset.i, t=prompt('Correct the address. Empty removes it.',S.items[i].raw);
+  const i=+el.dataset.i, t=await ask('Correct the address. Empty removes it.',{input:S.items[i].raw,buttons:[['Save',true],['Cancel',null]]});
   if(t===null)return;
   try{t.trim()?S.items[i]=await check(t.trim()):S.items.splice(i,1)}catch(err){say('No internet, try again.')}
   S.route=[];save();render();draw();
 };
 
-const map=L.map('map').setView([53.14,7.04],9);
+const map=L.map('map',{zoomControl:false}).setView([53.14,7.04],9);
 L.tileLayer('https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:3857/{z}/{x}/{y}.png',{attribution:'Kaartgegevens © Kadaster'}).addTo(map);
 const layer=L.layerGroup().addTo(map);
 let me;
-navigator.geolocation.watchPosition(g=>{const p=[g.coords.latitude,g.coords.longitude];me?me.setLatLng(p):me=L.circleMarker(p,{radius:8,color:'#fff',fillColor:'#1a73e8',fillOpacity:1}).addTo(map)},()=>{},{enableHighAccuracy:true});
+navigator.geolocation.watchPosition(g=>{const p=[g.coords.latitude,g.coords.longitude];if(!me&&!S.route.length)map.setView(p,13);me?me.setLatLng(p):me=L.circleMarker(p,{radius:8,color:'#fff',fillColor:'#1a73e8',fillOpacity:1}).addTo(map)},()=>{},{enableHighAccuracy:true});
 function draw(stops=S.route.length?S.route:S.items.filter(x=>x.p&&x.c!=='purple'),line){
   layer.clearLayers();
   stops.forEach((s,i)=>L.marker(s.p,{icon:L.divIcon({className:'pin'+(s.done?' done':''),html:i+1,iconSize:[26,26]})}).bindPopup(esc(s.label)).addTo(layer));
-  if(line)L.polyline(line,{color:'#0b4f8a',weight:4}).addTo(layer);
+  if(line)L.polyline(line,{color:'#2563eb',weight:6}).addTo(layer);
 }
 const ll=p=>p[1]+','+p[0];
 const flat=(a,b)=>Math.hypot(a[0]-b[0],(a[1]-b[1])*.6)*111000;
@@ -155,15 +211,15 @@ async function locate(text){
   return new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(g=>ok([g.coords.latitude,g.coords.longitude]),()=>no(Error('Location unavailable, type a start address')),{timeout:15000}));
 }
 $('plan').onclick=async()=>{
-  const stops=S.items.filter(x=>x.p&&x.c!=='purple');
-  if(!stops.length)return alert('Add at least one address first.');
-  if(S.items.some(x=>x.c==='red')&&!confirm('Red addresses will be left out. Continue?'))return;
+  const stops=S.items.filter(x=>x.p&&x.c!=='purple'&&!S.done.includes(x.label));
+  if(!stops.length)return ask('No stops to plan. Add an address first.');
+  if(S.items.some(x=>x.c==='red')&&!await ask('Red addresses will be left out. Continue?',yesNo))return;
   $('plan').disabled=true;$('plan').textContent='Planning';
   try{
     const a=await locate($('start').value.trim()), z=$('end').value.trim()?await locate($('end').value.trim()):a;
     const pts=[a,...stops.map(s=>s.p),z], n=stops.length, {d,road}=await matrix(pts);
     const cost=o=>{let c=0,p=0;for(const i of o){c+=d[p][i];p=i}return c+d[p][n+1]};
-    $('map').scrollIntoView();map.fitBounds(pts);
+    view(true);await new Promise(r=>setTimeout(r,100));map.fitBounds(pts);
     let order=stops.map((_,i)=>i+1), best=cost(order), better=true, last=0;
     const show=async()=>{draw(order.map(i=>stops[i-1]),[a,...order.map(i=>pts[i]),z]);await new Promise(r=>setTimeout(r,120))};
     const attempt=async o=>{const c=cost(o);if(c<best-.01){order=o;best=c;better=true;if(Date.now()-last>150){await show();last=Date.now()}}};
@@ -176,22 +232,43 @@ $('plan').onclick=async()=>{
       }
     }
     S.route=order.map(i=>({p:pts[i],label:stops[i-1].label,done:false}));
-    save();render();
+    S.km=S.sec=0;save();render();
     let line=[a,...order.map(i=>pts[i]),z];
-    try{if(line.length<=100){const j=await (await fetch(`https://router.project-osrm.org/route/v1/driving/${line.map(ll).join(';')}?overview=full&geometries=geojson`)).json();line=j.routes[0].geometry.coordinates.map(c=>[c[1],c[0]])}}catch(e){}
+    try{if(line.length<=100){const j=await (await fetch(`https://router.project-osrm.org/route/v1/driving/${line.map(ll).join(';')}?overview=full&geometries=geojson`)).json();S.km=j.routes[0].distance;S.sec=j.routes[0].duration;save();render();line=j.routes[0].geometry.coordinates.map(c=>[c[1],c[0]])}}catch(e){}
     draw(S.route,line);
-    if(!road)alert('Road distances were unavailable, so this order uses straight lines.');
-  }catch(e){alert(e.message)}
+    if(!road)ask('Road distances were unavailable, so this order uses straight lines.');
+  }catch(e){ask(e.message)}
   $('plan').disabled=false;$('plan').textContent='Plan route';
 };
-const next=()=>S.route.filter(s=>!s.done).slice(0,10);
+function next(){return S.route.filter(s=>!s.done).slice(0,S.app&&S.app!=='google'?1:10)}
 $('send').onclick=()=>{
-  const b=next(); if(!b.length)return alert('No stops left. Plan a route first.');
-  const q=new URLSearchParams({api:1,travelmode:'driving',destination:b[b.length-1].p.join(',')});
-  if(b.length>1)q.set('waypoints',b.slice(0,-1).map(s=>s.p.join(',')).join('|'));
-  location.href='https://www.google.com/maps/dir/?'+q;
+  const b=next(); if(!b.length){if(!S.route.length)view(false);return}
+  const p=b[b.length-1].p.join(',');
+  if(S.app==='waze')location.href=`https://waze.com/ul?ll=${p}&navigate=yes`;
+  else if(S.app==='other')location.href=`geo:${p}?q=${p}`;
+  else{
+    const q=new URLSearchParams({api:1,travelmode:'driving',destination:p});
+    if(b.length>1)q.set('waypoints',b.slice(0,-1).map(s=>s.p.join(',')).join('|'));
+    location.href='https://www.google.com/maps/dir/?'+q;
+  }
 };
-$('complete').onclick=()=>{const b=next();if(b.length&&confirm(`Mark ${b.length} stops completed?`)){b.forEach(s=>s.done=true);save();render();draw()}};
-$('reset').onclick=()=>{if(confirm('Remove all addresses and the route?')){S={items:[],route:[]};save();render();draw()}};
+$('complete').onclick=async()=>{const b=next();if(b.length&&await ask(`Mark ${b.length} completed?`,yesNo)){b.forEach(s=>{s.done=true;S.done.push(s.label)});save();render();draw()}};
+$('reset').onclick=async()=>{if(await ask('Remove all addresses and the route?',yesNo)){S={items:[],route:[],done:[],app:S.app};save();render();draw()}};
+async function settings(){
+  const v=await ask('Settings',{buttons:[[`Navigation app: ${APPS[S.app||'google']}`,'app'],['Clear everything','reset'],['Close',null]]});
+  if(v==='app')chooseApp();
+  if(v==='reset')$('reset').onclick();
+}
+$('nav').onclick=settings;
+$('edit').onclick=$('close').onclick=()=>view(false);
+$('nav2').onclick=settings;
+$('zin').onclick=()=>map.zoomIn();
+$('zout').onclick=()=>map.zoomOut();
+$('fit').onclick=()=>S.route.length&&map.fitBounds(S.route.map(s=>s.p),{padding:[30,30]});
+$('me').onclick=()=>me?map.setView(me.getLatLng(),15):ask('Location not found yet.');
+$('back').onclick=()=>view(true);
 render();draw();
+view(true);
+if(S.route.length)map.fitBounds(S.route.map(s=>s.p));
+if(!S.app)chooseApp();
 </script></body></html>
