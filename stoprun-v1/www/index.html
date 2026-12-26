@@ -66,6 +66,8 @@ html{overscroll-behavior:none}
 #cc summary::after{content:" ▾";font-size:12px;color:var(--dim)}
 #cc ul{list-style:none;margin:6px 0 0;padding:6px;min-width:200px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 24px #000a}
 #cc li{padding:10px;font-size:15px}#cc li.locked{opacity:.45}
+#box{max-height:85vh;overflow:auto}
+#welcome .note{font-size:11px;max-width:300px;margin-top:14px;opacity:.75}
 </style></head><body>
 <header><span>Stoprun</span><button id="nav">⚙ Settings</button></header>
 <div id="setup"><div class="grip"></div>
@@ -108,6 +110,7 @@ html{overscroll-behavior:none}
 <p>made by ScrewThat</p>
 <div class="free">Free now. Free forever.</div>
 <details id="cc"><summary aria-label="Country: Netherlands">🇳🇱</summary><ul><li data-pick>🇳🇱 Netherlands ✓</li><li class="locked">🇧🇪 Belgium 🔒</li><li class="locked">🇩🇪 Germany 🔒</li><li class="locked">🇫🇷 France 🔒</li><li class="locked">🇬🇧 United Kingdom 🔒</li></ul></details>
+<p class="note">Reminder: your location and stop addresses are sent to PDOK, a routing service (OSRM) and your navigation app.</p>
 <p class="hint">Tap or swipe up to start</p>
 <small>v3.0.0(beta)</small>
 </div>
@@ -130,6 +133,27 @@ function ask(msg,{input,buttons=[['OK',true]]}={}){return new Promise(ok=>{
   for(const[t,v]of buttons){const b=document.createElement('button');b.textContent=t;b.onclick=()=>{$('modal').hidden=true;ok(input!==undefined&&v?$('val').value:v)};$('box').append(b)}
   $('modal').hidden=false;
 })}
+const NOTICE=`Your data and StopRun
+
+To show your position and plan routes, StopRun uses your location and the stop addresses you add.
+
+• Addresses you add, and typed start or end addresses, are sent to PDOK (the Dutch government address and map service).
+• Route coordinates, including your location if you leave the start empty, are sent to the OSRM routing service.
+• When you press send, stops are passed to the navigation app you chose.
+• The map is loaded from PDOK, which sees the area you view.`;
+const POLICY=`StopRun privacy policy (ScrewThat)
+
+${NOTICE}
+
+StopRun has no accounts, no ads and no tracking of its own. Your stops, route and settings are stored on your phone until you use Clear everything or uninstall the app; your agreement and navigation choice stay until you uninstall. The services above handle what they receive, including your IP address, under their own privacy policies. The app also downloads software parts from cdnjs and jsDelivr, which see your IP address.`;
+async function consent(){
+  while(!S.ok){
+    S.ok=await ask(NOTICE,{buttons:[['I agree',true],['Not now',false]]});
+    if(!S.ok)await ask('StopRun needs this to work. Nothing has been sent. Close the app, or go back to read it again.',{buttons:[['Go back',true]]});
+  }
+  save();startGps();
+  if(!S.app)await chooseApp();
+}
 const yesNo={buttons:[['Yes',true],['Cancel',false]]};
 async function chooseApp(){S.app=await ask('Which app do you want to drive with?',{buttons:Object.entries(APPS).map(([k,v])=>[v,k])});save();render()}
 function view(drive){document.body.classList.toggle('drive',drive);if(drive)setTimeout(()=>map.invalidateSize(),50)}
@@ -227,7 +251,7 @@ const map=L.map('map',{zoomControl:false}).setView([53.14,7.04],9);
 L.tileLayer('https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:3857/{z}/{x}/{y}.png',{attribution:'Kaartgegevens © Kadaster'}).addTo(map);
 const layer=L.layerGroup().addTo(map);
 let me;
-navigator.geolocation.watchPosition(g=>{const p=[g.coords.latitude,g.coords.longitude];if(!me&&!S.route.length)map.setView(p,13);me?me.setLatLng(p):me=L.circleMarker(p,{radius:8,color:'#fff',fillColor:'#1a73e8',fillOpacity:1}).addTo(map)},()=>{},{enableHighAccuracy:true});
+const startGps=()=>navigator.geolocation.watchPosition(g=>{const p=[g.coords.latitude,g.coords.longitude];if(!me&&!S.route.length)map.setView(p,13);me?me.setLatLng(p):me=L.circleMarker(p,{radius:8,color:'#fff',fillColor:'#1a73e8',fillOpacity:1}).addTo(map)},()=>{},{enableHighAccuracy:true});
 function draw(stops=S.route.length?S.route:S.items.filter(x=>x.p&&x.c!=='purple'),line=S.route.length?S.line:null){
   layer.clearLayers();
   stops.forEach((s,i)=>L.marker(s.p,{icon:L.divIcon({className:'pin'+(s.done?' done':''),html:i+1,iconSize:[26,26]})}).bindPopup(esc(s.label)).addTo(layer));
@@ -338,10 +362,11 @@ $('send').onclick=()=>{
   }
 };
 $('complete').onclick=async()=>{const b=next();if(b.length&&await ask(`Mark ${b.length} completed?`,yesNo)){b.forEach(s=>{s.done=true;S.done.push(s.label)});save();render();draw()}};
-$('reset').onclick=async()=>{if(await ask('Remove all addresses and the route?',yesNo)){S={items:[],route:[],done:[],app:S.app};save();render();draw()}};
+$('reset').onclick=async()=>{if(await ask('Remove all addresses and the route?',yesNo)){S={items:[],route:[],done:[],app:S.app,ok:S.ok};save();render();draw()}};
 async function settings(){
-  const v=await ask('Settings\nVersion v3.0.0(beta)\nMade by ScrewThat',{buttons:[[`Navigation app: ${APPS[S.app||'google']}`,'app'],['Clear everything','reset'],['Close',null]]});
+  const v=await ask('Settings\nVersion v3.0.0(beta)\nMade by ScrewThat',{buttons:[[`Navigation app: ${APPS[S.app||'google']}`,'app'],['Privacy policy','privacy'],['Clear everything','reset'],['Close',null]]});
   if(v==='app')chooseApp();
+  if(v==='privacy')ask(POLICY,{buttons:[['Close',true]]});
   if(v==='reset')$('reset').onclick();
 }
 $('nav').onclick=settings;
@@ -355,7 +380,7 @@ $('back').onclick=()=>view(true);
 render();draw();
 view(true);
 if(S.route.length)map.fitBounds(S.route.map(s=>s.p));
-if(!S.app)chooseApp();
+consent();
 const w=$('welcome'),hide=()=>w.classList.add('gone');
 let wy=0;
 w.onclick=w.onkeydown=hide;
