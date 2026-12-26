@@ -1,0 +1,197 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Stoprun</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#eef1f4;--card:#fff;--ink:#14212b;--blue:#0b4f8a;--sign:#ffcc00;color-scheme:light}
+body{margin:0;font:16px system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{background:var(--sign);padding:12px 16px;font-weight:800;font-size:22px}
+section{padding:12px 16px}
+input,textarea,select,button,.file{box-sizing:border-box;width:100%;font:inherit;padding:12px;margin:4px 0;border:1px solid #9aa8b4;border-radius:6px;background:var(--card);color:var(--ink)}
+button,.file{display:block;background:var(--blue);color:#fff;border:0;font-weight:700;text-align:center}
+.file input{display:none}
+.row{padding:8px;margin:4px 0;border-radius:6px;background:var(--card);border-left:8px solid #999;overflow-wrap:anywhere}
+.green{border-color:#17803d}.orange{border-color:#e07800}.red{border-color:#c62828}.purple{border-color:#7b3fb5}
+mark{border-radius:3px}.green mark{background:#bfe8c9}.orange mark{background:#ffdba8}.red mark{background:#ffc4c4}.purple mark{background:#e3cdf5}
+small{display:block;opacity:.75}
+#map{height:55vh}
+.pin{background:var(--blue);color:#fff;border:2px solid #fff;border-radius:50%;text-align:center;font:700 12px/22px system-ui}
+.done{background:#777}.row.done{background:#ddd;text-decoration:line-through}
+</style></head><body>
+<header>Stoprun</header>
+<section id="add">
+<select aria-label="Country"><option>Netherlands</option></select>
+<label class="file">Take a photo<input type="file" accept="image/*" capture="environment" class="pick"></label>
+<label class="file">Choose photos, PDF or TXT<input type="file" accept="image/*,.pdf,.txt" multiple class="pick"></label>
+<textarea id="text" rows="6" placeholder="Type or paste addresses"></textarea>
+<button id="addText">Add this text</button>
+<p id="status" role="status"></p>
+</section>
+<section id="check"><div id="list"></div></section>
+<section>
+<input id="start" placeholder="Start address (empty = my location)">
+<input id="end" placeholder="End address (empty = back to start)">
+<button id="plan">Plan route</button>
+</section>
+<div id="map"></div>
+<section>
+<button id="send">Send next 10 to Google Maps</button>
+<button id="complete">Mark these 10 completed</button>
+<div id="stops"></div>
+<button id="reset">Clear everything</button>
+</section>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), API='https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?';
+let S={items:[],route:[]};
+try{S=JSON.parse(localStorage.getItem('stoprun'))||S}catch(e){}
+const save=()=>{try{localStorage.setItem('stoprun',JSON.stringify(S))}catch(e){}};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const norm=s=>(s||'').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');
+const say=t=>$('status').textContent=t;
+function lev(a,b){let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]!==b[j-1]));p=c}return p[b.length]}
+
+const PC=/\b[1-9]\d{3}\s?[A-Za-z]{2}\b/;
+const ADDR=/((?:\d{1,2}e\s+)?[A-Za-zÀ-ÿ'][A-Za-zÀ-ÿ'.\- ]{2,}?)\s+(\d{1,5}(?:\s?-?\s?(?:[A-Za-z]\b|\d{1,3}\b|bis\b|hs\b))?)(?:[\s,]+([1-9]\d{3}\s?[A-Za-z]{2}))?(?:[\s,]+([A-Za-zÀ-ÿ'\- ]{2,}))?/;
+function split(text){
+  const out=[];
+  for(const raw of text.split(/[\n;|•]+/)){
+    const l=raw.trim(); if(!l)continue;
+    const prev=out[out.length-1];
+    if(prev&&ADDR.test(prev)&&!PC.test(prev)&&/^[1-9]\d{3}\s?[A-Za-z]{2}\b/.test(l))out[out.length-1]+=', '+l;
+    else out.push(l);
+  }
+  return out;
+}
+async function search(q,filter){
+  const r=await fetch(API+new URLSearchParams({q,rows:5,fl:'*',...(filter?{fq:filter}:{})}));
+  if(!r.ok)throw Error('address service unavailable');
+  return (await r.json()).response.docs;
+}
+const point=d=>d.centroide_ll.match(/[\d.]+/g).map(Number).reverse();
+async function check(raw){
+  const m=raw.match(ADDR), pc=(raw.match(PC)||[''])[0];
+  if(!m&&!pc)return{raw,c:'purple',hit:raw};
+  const hit=m?m[0]:pc, item={raw,hit,c:'red'};
+  const street=m?m[1].replace(/^.*?(?:adres|naar|:)\s*/i,''):'', nr=m?parseInt(m[2]):parseInt(raw.replace(PC,'').match(/\d+/));
+  const add=m?norm(m[2].replace(/^\d+/,'')):'', city=norm(m&&m[4]);
+  const docs=await search([street,m?m[2]:nr,pc,m&&m[4]].filter(Boolean).join(' '),'type:adres');
+  const found=docs.filter(d=>{
+    if(d.huisnummer!==nr)return false;
+    if(!street)return norm(d.postcode)===norm(pc);
+    const a=norm(street),b=norm(d.straatnaam);
+    return a.endsWith(b)||lev(a,b)<=2;
+  });
+  if(!found.length)return item;
+  const fits=d=>(pc&&norm(d.postcode)===norm(pc))||(city&&city.startsWith(norm(d.woonplaatsnaam)));
+  const exactAdd=d=>norm((d.huisletter||'')+(d.huisnummertoevoeging||''))===add;
+  const d=found.find(x=>fits(x)&&exactAdd(x))||found.find(fits)||found.find(exactAdd)||found[0];
+  const sure=fits(d)&&exactAdd(d)&&(!street||norm(street).endsWith(norm(d.straatnaam)))&&(!pc||norm(d.postcode)===norm(pc));
+  return{...item,c:sure?'green':'orange',label:d.weergavenaam,p:point(d)};
+}
+async function addText(text){
+  const lines=split(text);
+  for(let i=0;i<lines.length;i++){
+    say(`Checking ${i+1} of ${lines.length}`);
+    try{S.items.push(await check(lines[i]))}
+    catch(e){S.items.push({raw:lines[i],hit:lines[i],c:'red'})}
+    render();
+  }
+  S.route=[];save();draw();say(lines.length?'Check the colours, tap a line to fix it.':'No text found.');
+}
+async function readFile(f){
+  if(f.type.startsWith('image/'))return (await Tesseract.recognize(f,'nld')).data.text;
+  if(!/pdf/i.test(f.type+f.name))return f.text();
+  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const doc=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;
+  let t='';
+  for(let n=1;n<=doc.numPages;n++)for(const i of (await (await doc.getPage(n)).getTextContent()).items)t+=i.str+(i.hasEOL?'\n':' ');
+  return t;
+}
+document.querySelectorAll('.pick').forEach(el=>el.onchange=async()=>{
+  for(const f of [...el.files]){
+    say('Reading '+f.name);
+    try{await addText(await readFile(f))}catch(e){say(`Could not read ${f.name}. Check your internet and try again.`)}
+  }
+  el.value='';
+});
+$('addText').onclick=async()=>{const t=$('text').value;$('text').value='';await addText(t)};
+function render(){
+  $('list').innerHTML=S.items.map((x,i)=>`<div class="row ${x.c}" data-i="${i}">${esc(x.raw).replace(esc(x.hit),'<mark>$&</mark>')}<small>${esc(x.label||(x.c==='purple'?'Ordinary text, left out':'No match, tap to fix'))}</small></div>`).join('');
+  const done=S.route.filter(s=>s.done).length;
+  $('stops').innerHTML=(S.route.length?`<p>${done} of ${S.route.length} completed</p>`:'')+S.route.map((s,i)=>`<div class="row ${s.done?'done':''}">${i+1}. ${esc(s.label)}</div>`).join('');
+}
+$('list').onclick=async e=>{
+  const el=e.target.closest('[data-i]'); if(!el)return;
+  const i=+el.dataset.i, t=prompt('Correct the address. Empty removes it.',S.items[i].raw);
+  if(t===null)return;
+  try{t.trim()?S.items[i]=await check(t.trim()):S.items.splice(i,1)}catch(err){say('No internet, try again.')}
+  S.route=[];save();render();draw();
+};
+
+const map=L.map('map').setView([53.14,7.04],9);
+L.tileLayer('https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:3857/{z}/{x}/{y}.png',{attribution:'Kaartgegevens © Kadaster'}).addTo(map);
+const layer=L.layerGroup().addTo(map);
+let me;
+navigator.geolocation.watchPosition(g=>{const p=[g.coords.latitude,g.coords.longitude];me?me.setLatLng(p):me=L.circleMarker(p,{radius:8,color:'#fff',fillColor:'#1a73e8',fillOpacity:1}).addTo(map)},()=>{},{enableHighAccuracy:true});
+function draw(stops=S.route.length?S.route:S.items.filter(x=>x.p&&x.c!=='purple'),line){
+  layer.clearLayers();
+  stops.forEach((s,i)=>L.marker(s.p,{icon:L.divIcon({className:'pin'+(s.done?' done':''),html:i+1,iconSize:[26,26]})}).bindPopup(esc(s.label)).addTo(layer));
+  if(line)L.polyline(line,{color:'#0b4f8a',weight:4}).addTo(layer);
+}
+const ll=p=>p[1]+','+p[0];
+const flat=(a,b)=>Math.hypot(a[0]-b[0],(a[1]-b[1])*.6)*111000;
+async function matrix(pts){
+  try{
+    if(pts.length>100)throw 0;
+    const j=await (await fetch(`https://router.project-osrm.org/table/v1/driving/${pts.map(ll).join(';')}`)).json();
+    return{d:j.durations.map((r,i)=>r.map((v,k)=>v??flat(pts[i],pts[k])*10)),road:true};
+  }catch(e){return{d:pts.map(a=>pts.map(b=>flat(a,b))),road:false}}
+}
+async function locate(text){
+  if(text){const d=(await search(text))[0];if(!d)throw Error('Start or end not found');return point(d)}
+  return new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(g=>ok([g.coords.latitude,g.coords.longitude]),()=>no(Error('Location unavailable, type a start address')),{timeout:15000}));
+}
+$('plan').onclick=async()=>{
+  const stops=S.items.filter(x=>x.p&&x.c!=='purple');
+  if(!stops.length)return alert('Add at least one address first.');
+  if(S.items.some(x=>x.c==='red')&&!confirm('Red addresses will be left out. Continue?'))return;
+  $('plan').disabled=true;$('plan').textContent='Planning';
+  try{
+    const a=await locate($('start').value.trim()), z=$('end').value.trim()?await locate($('end').value.trim()):a;
+    const pts=[a,...stops.map(s=>s.p),z], n=stops.length, {d,road}=await matrix(pts);
+    const cost=o=>{let c=0,p=0;for(const i of o){c+=d[p][i];p=i}return c+d[p][n+1]};
+    $('map').scrollIntoView();map.fitBounds(pts);
+    let order=stops.map((_,i)=>i+1), best=cost(order), better=true, last=0;
+    const show=async()=>{draw(order.map(i=>stops[i-1]),[a,...order.map(i=>pts[i]),z]);await new Promise(r=>setTimeout(r,120))};
+    const attempt=async o=>{const c=cost(o);if(c<best-.01){order=o;best=c;better=true;if(Date.now()-last>150){await show();last=Date.now()}}};
+    await show();
+    while(better){
+      better=false;
+      for(let i=0;i<n;i++)for(let j=0;j<n;j++){
+        if(j>i)await attempt([...order.slice(0,i),...order.slice(i,j+1).reverse(),...order.slice(j+1)]);
+        if(i!==j){const o=order.slice();o.splice(j,0,...o.splice(i,1));await attempt(o)}
+      }
+    }
+    S.route=order.map(i=>({p:pts[i],label:stops[i-1].label,done:false}));
+    save();render();
+    let line=[a,...order.map(i=>pts[i]),z];
+    try{if(line.length<=100){const j=await (await fetch(`https://router.project-osrm.org/route/v1/driving/${line.map(ll).join(';')}?overview=full&geometries=geojson`)).json();line=j.routes[0].geometry.coordinates.map(c=>[c[1],c[0]])}}catch(e){}
+    draw(S.route,line);
+    if(!road)alert('Road distances were unavailable, so this order uses straight lines.');
+  }catch(e){alert(e.message)}
+  $('plan').disabled=false;$('plan').textContent='Plan route';
+};
+const next=()=>S.route.filter(s=>!s.done).slice(0,10);
+$('send').onclick=()=>{
+  const b=next(); if(!b.length)return alert('No stops left. Plan a route first.');
+  const q=new URLSearchParams({api:1,travelmode:'driving',destination:b[b.length-1].p.join(',')});
+  if(b.length>1)q.set('waypoints',b.slice(0,-1).map(s=>s.p.join(',')).join('|'));
+  location.href='https://www.google.com/maps/dir/?'+q;
+};
+$('complete').onclick=()=>{const b=next();if(b.length&&confirm(`Mark ${b.length} stops completed?`)){b.forEach(s=>s.done=true);save();render();draw()}};
+$('reset').onclick=()=>{if(confirm('Remove all addresses and the route?')){S={items:[],route:[]};save();render();draw()}};
+render();draw();
+</script></body></html>
