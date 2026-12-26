@@ -38,4 +38,4 @@ The services above handle what they receive, including your IP address, under th
 
 ## Contact
 
-Questions about privacy: YOUR-EMAIL-HERE
+Questions about privacy: ............
