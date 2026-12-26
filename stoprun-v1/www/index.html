@@ -49,6 +49,23 @@ html{overscroll-behavior:none}
 #panel.small #stops{display:none}
 .stop.drag{background:#2a3150;border-radius:8px;opacity:1}
 .grip{width:38px;height:4px;border-radius:9px;background:#4a5168;margin:10px auto 0}
+#box p{white-space:pre-line}
+#welcome{position:fixed;inset:0;z-index:3000;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;background:radial-gradient(circle at 50% 35%,#1f2650,#0b0d14 65%);transition:transform .3s,opacity .3s;touch-action:none}
+#welcome.gone{transform:translateY(-100%);opacity:0;pointer-events:none}
+#welcome img{width:min(60vw,230px);filter:drop-shadow(0 0 22px #4fd8eb55)}
+#welcome h1{margin:14px 0 0;font-size:40px;letter-spacing:-1px}
+#welcome p{color:var(--dim)}
+#welcome .free{margin-top:22px;padding:10px 20px;border-radius:99px;font-weight:700;color:#fff;background:linear-gradient(100deg,#2f6fe4,#7c4ddb);box-shadow:0 0 24px #7c4ddb66}
+#welcome small{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 14px);font-size:11px;opacity:.6}
+#welcome .hint{margin-top:34px;font-size:13px}
+#welcome .bubble{position:relative;margin:0 0 16px 90px;padding:9px 15px;border-radius:18px;background:#fff;color:#14182a;font-weight:700;box-shadow:0 0 18px #4fd8eb66}
+#welcome .bubble::after{content:"";position:absolute;left:18px;bottom:-7px;border:8px solid transparent;border-top-color:#fff;border-bottom:0}
+#cc{position:absolute;top:calc(env(safe-area-inset-top) + 12px);right:12px;text-align:left}
+#cc summary{list-style:none;width:max-content;margin-left:auto;padding:6px 10px;border-radius:99px;background:var(--field);border:1px solid var(--line);font-size:22px}
+#cc summary::-webkit-details-marker{display:none}
+#cc summary::after{content:" ▾";font-size:12px;color:var(--dim)}
+#cc ul{list-style:none;margin:6px 0 0;padding:6px;min-width:200px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 24px #000a}
+#cc li{padding:10px;font-size:15px}#cc li.locked{opacity:.45}
 </style></head><body>
 <header><span>Stoprun</span><button id="nav">⚙ Settings</button></header>
 <div id="setup"><div class="grip"></div>
@@ -83,6 +100,16 @@ html{overscroll-behavior:none}
 <button id="send" class="go"></button>
 <div id="bar"><button id="edit"><i>＋</i>Stops</button><button id="complete"></button><button id="nav2"><i>⚙</i>Settings</button></div>
 </div>
+</div>
+<div id="welcome" role="button" tabindex="0">
+<div class="bubble">Find your way</div>
+<img src="logo.png" alt="" onerror="this.hidden=true">
+<h1>StopRun</h1>
+<p>made by ScrewThat</p>
+<div class="free">Free now. Free forever.</div>
+<details id="cc"><summary aria-label="Country: Netherlands">🇳🇱</summary><ul><li data-pick>🇳🇱 Netherlands ✓</li><li class="locked">🇧🇪 Belgium 🔒</li><li class="locked">🇩🇪 Germany 🔒</li><li class="locked">🇫🇷 France 🔒</li><li class="locked">🇬🇧 United Kingdom 🔒</li></ul></details>
+<p class="hint">Tap or swipe up to start</p>
+<small>v3.0.0(beta)</small>
 </div>
 <div id="modal" hidden><div id="box"></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -313,7 +340,7 @@ $('send').onclick=()=>{
 $('complete').onclick=async()=>{const b=next();if(b.length&&await ask(`Mark ${b.length} completed?`,yesNo)){b.forEach(s=>{s.done=true;S.done.push(s.label)});save();render();draw()}};
 $('reset').onclick=async()=>{if(await ask('Remove all addresses and the route?',yesNo)){S={items:[],route:[],done:[],app:S.app};save();render();draw()}};
 async function settings(){
-  const v=await ask('Settings',{buttons:[[`Navigation app: ${APPS[S.app||'google']}`,'app'],['Clear everything','reset'],['Close',null]]});
+  const v=await ask('Settings\nVersion v3.0.0(beta)\nMade by ScrewThat',{buttons:[[`Navigation app: ${APPS[S.app||'google']}`,'app'],['Clear everything','reset'],['Close',null]]});
   if(v==='app')chooseApp();
   if(v==='reset')$('reset').onclick();
 }
@@ -329,4 +356,11 @@ render();draw();
 view(true);
 if(S.route.length)map.fitBounds(S.route.map(s=>s.p));
 if(!S.app)chooseApp();
+const w=$('welcome'),hide=()=>w.classList.add('gone');
+let wy=0;
+w.onclick=w.onkeydown=hide;
+$('cc').querySelector('[data-pick]').onclick=()=>$('cc').open=false;
+for(const ev of ['click','keydown','touchstart','touchend'])$('cc').addEventListener(ev,e=>e.stopPropagation());
+w.addEventListener('touchstart',e=>wy=e.touches[0].clientY,{passive:true});
+w.addEventListener('touchend',e=>{if(Math.abs(e.changedTouches[0].clientY-wy)>40){e.preventDefault();hide()}});
 </script></body></html>
